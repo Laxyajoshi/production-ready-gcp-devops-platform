@@ -1,5 +1,6 @@
+
 steps:
-  # Build the Docker image
+  # Step 1: Build the Docker image
   - name: 'gcr.io/cloud-builders/docker'
     args:
       - 'build'
@@ -9,9 +10,31 @@ steps:
       - 'us-central1-docker.pkg.dev/$PROJECT_ID/devops-platform-repo/devops-platform-app:$SHORT_SHA'
       - '.'
 
-# Push the image to Artifact Registry
-images:
-  - 'us-central1-docker.pkg.dev/$PROJECT_ID/devops-platform-repo/devops-platform-app:$SHORT_SHA'
+  # Step 2: Push the image to Artifact Registry
+  - name: 'gcr.io/cloud-builders/docker'
+    args:
+      - 'push'
+      - 'us-central1-docker.pkg.dev/$PROJECT_ID/devops-platform-repo/devops-platform-app:$SHORT_SHA'
+
+  # Step 3: Deploy the new image to GKE
+  - name: 'gcr.io/cloud-builders/gcloud'
+    entrypoint: 'bash'
+    args:
+      - '-c'
+      - |
+        set -e
+
+        gcloud container clusters get-credentials devops-platform-gke \
+          --region us-central1 \
+          --project $PROJECT_ID
+
+        kubectl set image deployment/devops-platform-app \
+          devops-platform-container=us-central1-docker.pkg.dev/$PROJECT_ID/devops-platform-repo/devops-platform-app:$SHORT_SHA \
+          -n devops-platform
+
+        kubectl rollout status deployment/devops-platform-app \
+          -n devops-platform \
+          --timeout=300s
 
 options:
   logging: CLOUD_LOGGING_ONLY
